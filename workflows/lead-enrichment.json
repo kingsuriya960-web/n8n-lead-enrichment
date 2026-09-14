@@ -1,0 +1,142 @@
+{
+  "name": "B2B Automated Lead Enrichment & ICP Scoring",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "lead-enrichment"
+      },
+      "id": "501",
+      "name": "Signup Webhook Event",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        200,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://person-stream.clearbit.com/v2/combined/find",
+        "method": "GET"
+      },
+      "id": "502",
+      "name": "Clearbit Company & Person Lookup",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const company = $input.first().json.company || {};\nconst metrics = company.metrics || {};\nlet score = 0;\nif ((metrics.employees || 0) > 100) score += 40;\nif ((metrics.raised || 0) > 5000000) score += 40;\nif (['Technology', 'Software'].includes(company.category?.industryGroup)) score += 20;\nreturn [{ json: { score, tier: score >= 80 ? 'Tier A' : score >= 50 ? 'Tier B' : 'Tier C', domain: company.domain } }];"
+      },
+      "id": "503",
+      "name": "ICP Calculation Node",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        680,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "contact",
+        "operation": "upsert"
+      },
+      "id": "504",
+      "name": "HubSpot Record Upsert",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 1,
+      "position": [
+        920,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "channel": "#vip-leads",
+        "text": ":star2: *New Tier A Enterprise Lead Enriched*: Domain {{ $json.domain }} (ICP Score: {{ $json.score }})"
+      },
+      "id": "505",
+      "name": "Slack VIP Alert (Tier A)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [
+        1160,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.emailnurture.com/v1/subscribers",
+        "method": "POST"
+      },
+      "id": "506",
+      "name": "Nurture Campaign Webhook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [
+        1160,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Signup Webhook Event": {
+      "main": [
+        [
+          {
+            "node": "Clearbit Company & Person Lookup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clearbit Company & Person Lookup": {
+      "main": [
+        [
+          {
+            "node": "ICP Calculation Node",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ICP Calculation Node": {
+      "main": [
+        [
+          {
+            "node": "HubSpot Record Upsert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot Record Upsert": {
+      "main": [
+        [
+          {
+            "node": "Slack VIP Alert (Tier A)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Nurture Campaign Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
